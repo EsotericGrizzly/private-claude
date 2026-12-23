@@ -8,7 +8,7 @@ The website (Cloudflare Pages) is behind a login: sign in with an allowed Google
 
 | Project | Description | Status | Artifact |
 |---|---|---|---|
-| _(none yet)_ | | | |
+| [provize-dashboard](projects/provize-dashboard/) | Commission (BJ) calculator for advisory deals, per career position | in progress | [artifact](https://claude.ai/artifact/KaWKPmJmJqDvJTuNDaGC5j) |
 
 ## Layout
 
