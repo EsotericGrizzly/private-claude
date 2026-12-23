@@ -35,6 +35,15 @@ The site is hosted on Cloudflare Pages (free). Every page and file is behind a l
 
 Optional: `SESSION_DAYS` (default 30), how long a login lasts.
 
+### Password lockout (KV)
+After **20 wrong passwords** from one network (an IPv4 address or an IPv6 /64), password sign-in is blocked for that network for **4 hours**. While it is blocked, even the right password is refused, though Google sign-in still works. A correct password clears the counter.
+
+1. **Workers & Pages → KV → Create a namespace**, for example `private-claude-login`.
+2. **Your Pages project → Settings → Bindings → Add → KV namespace**: variable name `LOGIN_KV`, pick that namespace. Add it for Production (and Preview if you use it).
+
+Without `LOGIN_KV` the site still works, just without a lockout. A warning is written to the Functions log.
+To unblock a network early, delete its `fail:<ip>` key in the KV namespace.
+
 Then **Deployments → latest → Retry deployment** so the settings take effect.
 
 ## Notes

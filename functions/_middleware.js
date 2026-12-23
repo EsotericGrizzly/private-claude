@@ -8,10 +8,17 @@
 //   GOOGLE_CLIENT_SECRET
 //   ALLOWED_EMAILS        Google emails allowed in, separated by commas (or spaces / new lines)
 //   SESSION_DAYS          optional  how long a login lasts (default 30)
+//
+// KV binding (Cloudflare Pages → Settings → Bindings → KV namespace):
+//   LOGIN_KV              recommended  stores wrong-password counters. After LOCK_MAX wrong
+//                         passwords from one network, password sign-in is blocked for
+//                         LOCK_SECONDS. Without this binding there is no lockout.
 
 const COOKIE = "site_session";
 const STATE_COOKIE = "site_oauth_state";
 const enc = new TextEncoder();
+const LOCK_MAX = 20;              // wrong passwords allowed…
+const LOCK_SECONDS = 4 * 60 * 60; // …then password sign-in is blocked for 4 hours
 
 export async function onRequest(ctx) {
   const { request, env } = ctx;
@@ -41,10 +48,21 @@ async function handleAuth(request, env, url) {
         const form = await request.formData();
         const pw = String(form.get("password") || "");
         const target = safeNext(String(form.get("next") || "/"));
+        const who = clientKey(request);
+        const rec = await readFails(env, who);
+        if (rec && rec.until > Date.now()) {
+          // Locked: do not even check the password, so guessing stays useless until the lock ends.
+          return loginPage({ next: target, googleOn, passwordOn, error: lockedMessage(rec.until, googleOn) }, 429);
+        }
         if (passwordOn && (await equal(pw, env.SITE_PASSWORD, env))) {
+          if (rec) await clearFails(env, who);
           return loginAndRedirect(env, "password", target);
         }
+        const next2 = await addFail(env, who, rec);
         await new Promise((r) => setTimeout(r, 500)); // slow down guessing
+        if (next2 && next2.until) {
+          return loginPage({ next: target, googleOn, passwordOn, error: lockedMessage(next2.until, googleOn) }, 429);
+        }
         return loginPage({ next: target, googleOn, passwordOn, error: "Wrong password." }, 401);
       }
       return loginPage({ next, googleOn, passwordOn });
@@ -130,6 +148,44 @@ async function readSession(request, env) {
   if (!who || !exp || !sig || Number(exp) < Date.now()) return null;
   const expected = await hmac(env.SESSION_SECRET, `${who}|${exp}`);
   return timingSafeEqual(sig, expected) ? decodeURIComponent(who) : null;
+}
+
+// ---------- wrong-password lockout ----------
+// One counter per network: the client's IPv4 address, or the /64 prefix of its IPv6
+// address (one home or phone connection gets a whole /64, so per-address would be easy to dodge).
+// The counter lives for LOCK_SECONDS after the last wrong password; a correct password clears it.
+// KV is eventually consistent, so a burst of parallel guesses can get a few past LOCK_MAX
+// before the lock is seen everywhere. Once locked, no more KV writes happen for that network.
+function clientKey(request) {
+  const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+  return ip.includes(":") ? ipv6Prefix64(ip) : ip;
+}
+function ipv6Prefix64(ip) {
+  const [head, tail = ""] = ip.split("::");
+  const h = head ? head.split(":") : [];
+  const t = ip.includes("::") && tail ? tail.split(":") : [];
+  const groups = ip.includes("::") ? [...h, ...Array(Math.max(0, 8 - h.length - t.length)).fill("0"), ...t] : h;
+  return groups.slice(0, 4).map((g) => (parseInt(g, 16) || 0).toString(16)).join(":") + "::/64";
+}
+async function readFails(env, who) {
+  if (!env.LOGIN_KV) return null;
+  try { return await env.LOGIN_KV.get(`fail:${who}`, { type: "json" }); } catch (e) { console.warn("LOGIN_KV read failed", e); return null; }
+}
+async function addFail(env, who, rec) {
+  if (!env.LOGIN_KV) { console.warn("LOGIN_KV is not bound: no wrong-password lockout."); return null; }
+  const n = ((rec && rec.n) || 0) + 1;
+  const next = { n, until: n >= LOCK_MAX ? Date.now() + LOCK_SECONDS * 1000 : 0 };
+  try { await env.LOGIN_KV.put(`fail:${who}`, JSON.stringify(next), { expirationTtl: LOCK_SECONDS }); } catch (e) { console.warn("LOGIN_KV write failed", e); }
+  return next;
+}
+async function clearFails(env, who) {
+  try { await env.LOGIN_KV.delete(`fail:${who}`); } catch (e) { console.warn("LOGIN_KV delete failed", e); }
+}
+function lockedMessage(until, googleOn) {
+  const min = Math.max(1, Math.ceil((until - Date.now()) / 60000));
+  const left = min >= 60 ? `${Math.floor(min / 60)} h ${min % 60} min` : `${min} min`;
+  return `Too many wrong passwords. Password sign-in is blocked for your network for ${left}.` +
+    (googleOn ? " You can still sign in with Google." : "");
 }
 
 // ---------- helpers ----------
