@@ -6,7 +6,7 @@
 //   SITE_PASSWORD         optional  enables password login
 //   GOOGLE_CLIENT_ID      optional  enables Google login (with the next two)
 //   GOOGLE_CLIENT_SECRET
-//   ALLOWED_EMAILS        comma-separated Google emails allowed in
+//   ALLOWED_EMAILS        Google emails allowed in, separated by commas (or spaces / new lines)
 //   SESSION_DAYS          optional  how long a login lasts (default 30)
 
 const COOKIE = "site_session";
@@ -88,9 +88,18 @@ async function handleAuth(request, env, url) {
       // The ID token came straight from Google's token endpoint over TLS, so its claims can be trusted.
       const claims = JSON.parse(b64urlDecode(id_token.split(".")[1]));
       const email = String(claims.email || "").toLowerCase();
-      const allowed = (env.ALLOWED_EMAILS || "").toLowerCase().split(",").map((s) => s.trim()).filter(Boolean);
-      if (claims.aud !== env.GOOGLE_CLIENT_ID || !claims.email_verified || !allowed.includes(email)) {
-        return fail(`${email || "This account"} is not allowed to open this site.`);
+      if (claims.aud !== env.GOOGLE_CLIENT_ID) {
+        return fail("Google sign-in is misconfigured: the token was issued for a different client. Check GOOGLE_CLIENT_ID.");
+      }
+      if (claims.email_verified !== true && claims.email_verified !== "true") {
+        return fail(`Google has not verified ${email || "this account's email"}, so it can't be used here.`);
+      }
+      const allowed = allowedEmails(env);
+      if (allowed.length === 0) {
+        return fail("No Google accounts are allowed yet: ALLOWED_EMAILS is empty or missing in this deployment. Add it in Cloudflare (Production), then redeploy.");
+      }
+      if (!email || !allowed.includes(normalizeEmail(email))) {
+        return fail(`${email || "This account"} is not on the allowed list (ALLOWED_EMAILS).`);
       }
       const res = await loginAndRedirect(env, email, safeNext(savedNext));
       res.headers.append("Set-Cookie", cookie(STATE_COOKIE, "", 0));
@@ -124,6 +133,24 @@ async function readSession(request, env) {
 }
 
 // ---------- helpers ----------
+// ALLOWED_EMAILS may be separated by commas, semicolons, spaces or new lines, with or without quotes.
+function allowedEmails(env) {
+  return String(env.ALLOWED_EMAILS || "")
+    .split(/[\s,;]+/)
+    .map((s) => normalizeEmail(s.replace(/^["'<]+|["'>]+$/g, "")))
+    .filter((s) => s.includes("@"));
+}
+// Gmail ignores dots and "+tags" in the name part, so jane.doe@gmail.com and janedoe@gmail.com are one account.
+function normalizeEmail(e) {
+  e = e.trim().toLowerCase();
+  const at = e.lastIndexOf("@");
+  if (at < 1) return e;
+  let local = e.slice(0, at);
+  let domain = e.slice(at + 1);
+  if (domain === "googlemail.com") domain = "gmail.com";
+  if (domain === "gmail.com") local = local.split("+")[0].replace(/\./g, "");
+  return `${local}@${domain}`;
+}
 function safeNext(n) {
   return n && n.startsWith("/") && !n.startsWith("//") && !n.startsWith("/__auth/") ? n : "/";
 }
