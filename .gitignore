@@ -9,5 +9,5 @@ build/
 *.log
 .venv/
 __pycache__/
-_plain/
-_encrypted/
+_site/
+.wrangler/

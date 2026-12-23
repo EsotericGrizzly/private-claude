@@ -2,7 +2,7 @@
 
 Workspace for my projects built with Claude. Each project lives in its own folder under `projects/`.
 
-The website (GitHub Pages) is password-protected: every page asks for the password before showing anything.
+The website (Cloudflare Pages) is behind a login: sign in with an allowed Google account or the shared password. Setup: [docs/site-setup.md](docs/site-setup.md).
 
 ## Projects
 

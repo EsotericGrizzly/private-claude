@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds every project into _site/<project-name>/ plus an index page.
-# Encryption (password lock) is applied afterwards by the deploy workflow.
+# The login gate is functions/_middleware.js (Cloudflare Pages Function).
 set -euo pipefail
 OUT="${1:-_site}"
 rm -rf "$OUT"; mkdir -p "$OUT"
