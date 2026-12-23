@@ -1,6 +1,8 @@
 # private-claude
 
-Private workspace for my projects built with Claude. Each project lives in its own folder under `projects/`.
+Workspace for my projects built with Claude. Each project lives in its own folder under `projects/`.
+
+The website (GitHub Pages) is password-protected: every page asks for the password before showing anything.
 
 ## Projects
 
