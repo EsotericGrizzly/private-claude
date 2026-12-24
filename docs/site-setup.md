@@ -44,6 +44,8 @@ After **20 wrong passwords** from one network (an IPv4 address or an IPv6 /64), 
 Without `LOGIN_KV` the site still works, just without a lockout. A warning is written to the Functions log.
 To unblock a network early, delete its `fail:<ip>` key in the KV namespace.
 
+The same namespace also stores the private commission sheet of `/provize-dashboard/` under the key `provize-dashboard:listina`. `functions/api/provize-listina.js` serves it only to signed-in visitors, and only a Google account on `ALLOWED_EMAILS` can change it (from the dashboard). Without `LOGIN_KV` the dashboard keeps its sheet only in the browser.
+
 Then go to **Deployments**, find the deployment marked **Production** (branch `main`) and choose **⋯ → Retry deployment** so the settings take effect. The list also shows previews of other branches; retrying one of those does not update the live site.
 
 ## Notes

@@ -13,6 +13,8 @@
 //   LOGIN_KV              recommended  stores wrong-password counters. After LOCK_MAX wrong
 //                         passwords from one network, password sign-in is blocked for
 //                         LOCK_SECONDS. Without this binding there is no lockout.
+//                         It also holds the private commission sheet of /provize-dashboard/
+//                         (see functions/api/provize-listina.js).
 
 const COOKIE = "site_session";
 const STATE_COOKIE = "site_oauth_state";
@@ -31,7 +33,13 @@ export async function onRequest(ctx) {
   if (url.pathname.startsWith("/__auth/")) return handleAuth(request, env, url);
 
   const session = await readSession(request, env);
-  if (session) return ctx.next();
+  if (session) {
+    // Who is signed in, for functions behind this gate (e.g. functions/api/provize-listina.js).
+    // owner = signed in with a Google account on ALLOWED_EMAILS (the shared password is a guest).
+    ctx.data.who = session;
+    ctx.data.owner = session.includes("@") && allowedEmails(env).includes(normalizeEmail(session));
+    return ctx.next();
+  }
 
   const next = url.pathname + url.search;
   return redirect(`/__auth/login?next=${encodeURIComponent(next)}`);
