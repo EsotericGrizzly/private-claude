@@ -7,15 +7,19 @@
 Commission calculator for advisory deals: BJ paid up front and yearly trail BJ per client, converted to CZK for each career position.
 
 ## How to run / view
-- On the site: `/provize-dashboard/` (behind the login). Data is saved only in your browser (localStorage).
-- Locally: open `index.html` in a browser.
+- On the site: `/provize-dashboard/` (behind the login).
+- Locally: open `index.html` in a browser (no web copy of the sheet there, see below).
 - As a claude.ai artifact, deals and settings are saved in the viewer's private artifact storage.
 
 ## Artifacts
-- [Provizní dashboard](https://claude.ai/artifact/KaWKPmJmJqDvJTuNDaGC5j) (private). That version has the real rates filled in.
+- [Provizní dashboard](https://claude.ai/artifact/KaWKPmJmJqDvJTuNDaGC5j) (private). That older version has the real positions filled in, but sample product rates.
 
 ## Notes
-- **This public copy contains no commission rates.** The repo is public, so the EUR→CZK rate, the EUR/BJ value for each position, the bonus and the product rates are all 0 / placeholders. Enter yours on the "Provizní listina" page. They are saved only in your browser and never in this repo.
-- No client data is ever stored in this repo.
-- **Sample clients:** "Vložit 5 ukázkových klientů" adds five fictional clients marked "(ukázka)", with 7 deals across Conseq, Simplea and Renta, to try the dashboard. They are saved in the browser like any other deal. A banner then offers "Smazat ukázkové klienty", which removes only them.
-- Next step: model product commission rules in more detail (e.g. pension contribution bands, payouts split over several years).
+- **This public copy contains no commission rates.** The repo is public, so the code ships with an empty sheet ("provizní listina"): EUR→CZK rate, EUR/BJ per position and product rates are all 0.
+- **Where the real sheet lives:** on the site it is stored privately in Cloudflare KV (`LOGIN_KV`, key `provize-dashboard:listina`) and served by `functions/api/provize-listina.js` only to signed-in visitors. The owner (Google sign-in on `ALLOWED_EMAILS`) changes it right on the "Provizní listina" page and every change is saved there; a password sign-in gets the sheet read-only, and its edits stay in that browser. The newer of the web copy and the browser copy wins.
+- **Loading a sheet:** paste a backup into "Záloha listiny", or open `/provize-dashboard/#listina=<data>`, where `<data>` is the sheet JSON, deflate-raw compressed and base64url encoded (plain base64url JSON works too). The part after `#` never reaches the server. Sign in first: the login redirect drops it.
+- **Deals (clients) stay in the browser only** (localStorage). No client data is ever stored on the server or in this repo.
+- **What a product can model:** up-front BJ per 1 000 Kč of a base (lump sum, invested amount with a cap in years, annual premium) or fixed BJ by monthly-contribution band; payout at once, split over years (e.g. 20/20/20/20/20), or with each deposit ("vklady"), with a separate split for novices ("Jsem nováček"); a coefficient on the BJ price, also per position; products without the production bonus; trailing from AUM or the annual premium, in BJ or as a % straight in CZK, from a given year and only for the positions entitled to it; the state contribution for pension savings (20 % of 500–1 700 Kč a month) is added to the AUM.
+- **Expected return** accepts a number (`6`) or a step (`6/12` = 6 % for the first 6 years, then 12 %).
+- **Sample clients:** "Vložit 5 ukázkových klientů" adds five fictional clients marked "(ukázka)", 7 deals picked by product type (investment, insurance, pension), so they fit any sheet. "Obnovit ukázku" rebuilds them for the current sheet, "Smazat ukázkové klienty" removes only them.
+- Not modelled yet: contribution increases, mortgages and other products the sheet lists separately.
