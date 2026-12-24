@@ -17,4 +17,5 @@ Commission calculator for advisory deals: BJ paid up front and yearly trail BJ p
 ## Notes
 - **This public copy contains no commission rates.** The repo is public, so the EUR→CZK rate, the EUR/BJ value for each position, the bonus and the product rates are all 0 / placeholders. Enter yours on the "Provizní listina" page. They are saved only in your browser and never in this repo.
 - No client data is ever stored in this repo.
+- **Sample clients:** "Vložit 5 ukázkových klientů" adds five fictional clients marked "(ukázka)", with 7 deals across Conseq, Simplea and Renta, to try the dashboard. They are saved in the browser like any other deal. A banner then offers "Smazat ukázkové klienty", which removes only them.
 - Next step: model product commission rules in more detail (e.g. pension contribution bands, payouts split over several years).

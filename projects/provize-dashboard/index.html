@@ -328,6 +328,9 @@ const colorFor=c=>PALETTE[Math.max(0,clients().indexOf(c))%PALETTE.length];
 const monthTxt=d=>d?d.toLocaleDateString("cs-CZ",{month:"numeric",year:"numeric"}):"";
 const thisMonth=()=>{const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")};
 const selDeals=()=>ui.client==="__all"?state.deals:state.deals.filter(d=>(d.client||"Bez jména")===ui.client);
+// Ukázková data: smyšlení klienti z tlačítka „Vložit 5 ukázkových klientů“ (i starší „Ukázkový klient“).
+const isDemo=d=>d.demo===true||d.client==="Ukázkový klient";
+const demoNote=()=>state.deals.some(isDemo)?`<div class="note">Obsahuje smyšlené ukázkové klienty – jen na vyzkoušení. <button class="btn" data-act="demoDel" style="margin-left:8px">Smazat ukázkové klienty</button></div>`:"";
 
 /* ============ render ============ */
 function render(force){
@@ -360,7 +363,7 @@ function header(t,extra){
 function viewDash(){
   if(!state.deals.length)return header("Provizní přehled")+`<div class="sec"><h3>Zatím tu nejsou žádné obchody</h3>
     <p class="h">Přidej první obchod – klienta, produkt, částku a dobu. Dashboard spočítá BJ hned za získání, následné BJ po letech (z AUM nebo z pojistného) a kolik to dělá v Kč na každé pozici.</p>
-    <div class="row-actions"><a class="btn pri" href="#obchod">+ Nový obchod</a><button class="btn" data-act="demo">Vložit ukázkového klienta</button></div></div>`;
+    <div class="row-actions"><a class="btn pri" href="#obchod">+ Nový obchod</a><button class="btn" data-act="demo">Vložit 5 ukázkových klientů</button></div></div>`;
   const cl=clients();
   if(ui.client!=="__all"&&!cl.includes(ui.client))ui.client="__all";
   const ds=selDeals(),a=aggregate(ds),pos=curPos();
@@ -377,7 +380,7 @@ function viewDash(){
       <td class="n">${bj(pr.tr)} BJ<small>${kc(pr.tr)}</small></td>
       <td class="n"><b>${bj(pr.up+pr.tr)}</b> BJ<small>${kc(pr.up+pr.tr)}</small></td>
       <td>${pr.liabEnd?`<span class="pill ${pr.liabEnd>new Date()?"warn":""}">ručení do ${monthTxt(pr.liabEnd)}</span>`:`<span class="pill">bez ručení</span>`}</td></tr>`}).join("");
-  return`<div class="chips">${chips}</div>
+  return`${demoNote()}<div class="chips">${chips}</div>
   <section class="quest">
     <div class="qtop"><div><div class="kicker">Provizní přehled · ${esc(pos.name)}</div><h1>${title}</h1>
       <p>${ds.length} ${ds.length===1?"obchod":ds.length<5?"obchody":"obchodů"} · ${span}. Přepočet na Kč podle pozice <b>${esc(pos.name)}</b> (1 BJ = ${fmt(num(pos.eur)+(S().bonus?num(S().bonusEur):0),2)} € × ${fmt(num(S().eurRate))} = ${fmt(posKc(pos))} Kč${S().bonus?", vč. bonusu":""}).</p></div>
@@ -496,8 +499,8 @@ function viewClients(){
   const rows=cl.map(c=>{const ds=state.deals.filter(d=>(d.client||"Bez jména")===c),a=aggregate(ds);
     return`<tr class="click" data-act="client" data-c="${esc(c)}" data-go="1"><td><div class="who"><div class="av" style="background:${colorFor(c)}">${esc(initials(c))}</div><div><b>${esc(c)}</b><span>${ds.map(d=>{const p=prod(d.productId);return p?esc(p.partner||p.name):"?"}).join(" · ")}</span></div></div></td>
     <td class="n">${ds.length}</td><td class="n"><b>${bj(a.y1)}</b> BJ<small>${kc(a.y1)}</small></td><td class="n">${bj(a.trAvg)} BJ<small>${kc(a.trAvg)} / rok</small></td><td class="n"><b>${bj(a.total)}</b> BJ<small>${kc(a.total)}</small></td><td class="n">${a.aum?fmt(a.aum)+" Kč":"—"}</td></tr>`}).join("");
-  return header("Klienti",`<button class="btn" data-act="copy">Kopírovat do Excelu</button><a class="btn pri" href="#obchod" data-act="new">+ Nový obchod</a>`)+
-   `<div class="tbl"><table><thead><tr><th>Klient</th><th class="n">Obchodů</th><th class="n">Ihned</th><th class="n">Následná ø/rok</th><th class="n">Celkem</th><th class="n">AUM na konci</th></tr></thead><tbody>${rows||`<tr><td colspan="6" class="empty">Zatím žádní klienti</td></tr>`}</tbody></table></div>`;
+  return header("Klienti",`${state.deals.length?"":`<button class="btn" data-act="demo">Vložit 5 ukázkových klientů</button>`}<button class="btn" data-act="copy">Kopírovat do Excelu</button><a class="btn pri" href="#obchod" data-act="new">+ Nový obchod</a>`)+
+   demoNote()+`<div class="tbl"><table><thead><tr><th>Klient</th><th class="n">Obchodů</th><th class="n">Ihned</th><th class="n">Následná ø/rok</th><th class="n">Celkem</th><th class="n">AUM na konci</th></tr></thead><tbody>${rows||`<tr><td colspan="6" class="empty">Zatím žádní klienti</td></tr>`}</tbody></table></div>`;
 }
 
 /* ---------- provizní listina ---------- */
@@ -568,10 +571,26 @@ document.addEventListener("click",async ev=>{
   else if(a==="del"){if(!confirmTwice("del",el,"Klikni znovu = smazat"))return;const d=state.deals.find(x=>x.id===ui.editId);if(!d)return;const {id,...rest}=d;
     await write(()=>store.del(id));ui.form=null;ui.editId=null;location.hash="prehled";toast("Obchod smazán",()=>write(()=>store.set(id,rest)))}
   else if(a==="demo"){
-    const st=thisMonth(),c="Ukázkový klient";
-    const demo=[{productId:"conseq",lump:"",monthly:"10000",years:"10",ret:"6"},{productId:"simplea",lump:"",monthly:"1000",years:"10",ret:"0"},{productId:"renta",lump:"",monthly:"1000",years:"10",ret:"5"}];
-    for(const d of demo)if(prod(d.productId))await write(()=>store.set("deal-"+uid(),{...d,client:c,start:st,type:"deal",updated:Date.now()}));
-    ui.client=c;
+    // Smyšlení klienti jen na vyzkoušení – skutečná klientská data do veřejného repa nepatří.
+    const ago=k=>{const t=new Date();t.setDate(1);t.setMonth(t.getMonth()-k);return t.getFullYear()+"-"+String(t.getMonth()+1).padStart(2,"0")};
+    const demo=[
+      {client:"Jana Nováková (ukázka)",   productId:"conseq", lump:"200000",monthly:"3000",years:"15",ret:"6",start:ago(10)},
+      {client:"Petr Svoboda (ukázka)",    productId:"simplea",lump:"",      monthly:"1500",years:"25",ret:"0",start:ago(9)},
+      {client:"Lucie Dvořáková (ukázka)", productId:"renta",  lump:"500000",monthly:"",    years:"10",ret:"4",start:ago(7)},
+      {client:"Tomáš Černý (ukázka)",     productId:"conseq", lump:"",      monthly:"5000",years:"20",ret:"7",start:ago(6)},
+      {client:"Tomáš Černý (ukázka)",     productId:"simplea",lump:"",      monthly:"1200",years:"30",ret:"0",start:ago(6)},
+      {client:"Eva Procházková (ukázka)", productId:"renta",  lump:"",      monthly:"2000",years:"25",ret:"5",start:ago(3)},
+      {client:"Eva Procházková (ukázka)", productId:"conseq", lump:"100000",monthly:"",    years:"10",ret:"6",start:ago(3)},
+    ].filter(d=>prod(d.productId));
+    if(!demo.length){toast("Ukázku nejde vložit – v listině chybí výchozí produkty (Conseq, Simplea, Renta).");return}
+    for(const d of demo)await write(()=>store.set("deal-"+uid(),{...d,demo:true,type:"deal",updated:Date.now()}));
+    ui.client="__all";toast(`Přidáno ${new Set(demo.map(d=>d.client)).size} ukázkových klientů`);
+  }
+  else if(a==="demoDel"){
+    if(!confirmTwice("demoDel",el,"Klikni znovu = smazat ukázky"))return;
+    const ds=state.deals.filter(isDemo);
+    for(const d of ds)await write(()=>store.del(d.id));
+    ui.client="__all";toast(`Smazáno ${ds.length} ukázkových obchodů`);
   }
   else if(a==="copy"){
     const rows=[["Klient","Produkt","Jednorázově","Měsíčně","Roky","Začátek","Ihned BJ","Získatelská BJ","Následná BJ","Celkem BJ","Celkem Kč ("+curPos().name+")"]];
