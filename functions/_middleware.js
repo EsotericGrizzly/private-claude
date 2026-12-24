@@ -24,9 +24,6 @@ export async function onRequest(ctx) {
   const { request, env } = ctx;
   const url = new URL(request.url);
 
-  // Temporary diagnostic, answered even on locked previews: status and type of a few paths, no content.
-  if (url.pathname === "/__auth/status") return deploymentStatus(env, url);
-
   if (!env.SESSION_SECRET) {
     return new Response("Site is locked: SESSION_SECRET is not configured.", { status: 500 });
   }
@@ -192,14 +189,6 @@ function lockedMessage(until, googleOn) {
 }
 
 // ---------- helpers ----------
-async function deploymentStatus(env, url) {
-  const out = {};
-  for (const path of ["/", "/index.html", "/README.md", "/_site/index.html", "/tools/build-site.sh"]) {
-    const r = env.ASSETS ? await env.ASSETS.fetch(new Request(new URL(path, url.origin))) : null;
-    out[path] = r ? `${r.status} ${r.headers.get("Content-Type") || ""}`.trim() : "no ASSETS binding";
-  }
-  return new Response(JSON.stringify(out, null, 2), { headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
-}
 // ALLOWED_EMAILS may be separated by commas, semicolons, spaces or new lines, with or without quotes.
 function allowedEmails(env) {
   return String(env.ALLOWED_EMAILS || "")
