@@ -63,6 +63,7 @@ a{color:var(--lime)}
 .qstats b{display:block;font-size:22px;font-weight:600}
 .qstats span{color:var(--muted);font-size:12px}
 .qstats em{display:block;font-style:normal;color:var(--lime);font-size:12px;margin-top:2px}
+.qstats i{display:block;font-style:normal;color:var(--muted);font-size:11px;margin-top:2px}
 /* panels */
 .sec{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:20px;margin-bottom:18px}
 .sec h3{margin:0 0 4px;font-size:16px}
@@ -404,6 +405,15 @@ function project(d,pos=curPos()){
   return{rows,up:sum("up"),tr:sum("tr"),y1:rows[0]?rows[0].up:0,upKc,trKc,y1Kc:rows[0]?rows[0].upKc:0,totalKc:upKc+trKc,
     aum:p.kind==="ins"?0:v,invested:L+annual*yrs,stateM,stateTotal:stateM*12*yrs,yrs,liabEnd,p,pct,ent,coef,price,dep};
 }
+// Následná, na kterou aktuální pozice nemá nárok: kolik by obchod nesl na první nárokové pozici (např. M1).
+function trPotential(d,pr){
+  const p=pr.p;if(!p||pr.ent||p.trBase==="none")return null;
+  const q=S().positions.find(x=>entitled(p,x));if(!q)return null;
+  const r=project(d,q);if(!(r.trKc>0))return null;
+  const last=r.rows[Math.min(r.yrs,r.rows.length)-1];
+  return{pos:q,kc:r.trKc,last:last?last.trKc:0,lastYear:last?last.year:0};
+}
+const shortPos=q=>{const m=String(q.name).match(/\b([MD]\d)\b/);return m?m[1]:q.name};
 function startYear(d){const y=parseInt(String(d.start||"").slice(0,4),10);return y>1900?y:new Date().getFullYear()}
 function aggregate(deals,pos=curPos()){
   const by={};let up=0,tr=0,y1=0,upKc=0,trKc=0,y1Kc=0,aum=0;
@@ -503,6 +513,8 @@ function viewDash(){
   const cl=clients();
   if(ui.client!=="__all"&&!cl.includes(ui.client))ui.client="__all";
   const ds=selDeals(),a=aggregate(ds),pos=curPos(),inKc=posKc(pos)>0;
+  const pots=ds.map(d=>trPotential(d,project(d))).filter(Boolean),potKc=pots.reduce((x,y)=>x+y.kc,0);
+  const potTxt=potKc?`<i title="Následná z obchodů, na kterou ${esc(pos.name)} nemá nárok">${new Set(pots.map(x=>x.pos.id)).size===1?"od "+esc(shortPos(pots[0].pos)):"na nárokové pozici"}: +${czk(potKc)}</i>`:"";
   const chips=`<button class="chip ${ui.client==="__all"?"on":""}" data-act="client" data-c="__all">Celé portfolio</button>`+
     cl.map(c=>`<button class="chip ${ui.client===c?"on":""}" data-act="client" data-c="${esc(c)}">${esc(c)}</button>`).join("");
   const title=ui.client==="__all"?"Celé portfolio":esc(ui.client);
@@ -513,7 +525,7 @@ function viewDash(){
       <td class="n">${num(d.lump)?fmt(num(d.lump))+" Kč":"—"}<small>${num(d.monthly)?fmt(num(d.monthly))+" Kč/měs":""}</small></td>
       <td class="n">${pr.yrs} let<small>od ${esc(d.start||"—")}</small></td>
       <td class="n"><b>${bj(pr.y1)}</b> BJ<small>${czk(pr.y1Kc)}</small></td>
-      <td class="n">${trCell(pr.tr,pr.trKc)}<small>${czk(pr.trKc)}</small></td>
+      <td class="n">${(pot=>pot?`<span style="color:var(--dim)" title="${esc(curPos().name)} nemá na následnou nárok">bez nároku</span><small title="Na pozici ${esc(pot.pos.name)} za celou dobu smlouvy">od ${esc(shortPos(pot.pos))}: ${czk(pot.kc)}</small>`:`${trCell(pr.tr,pr.trKc)}<small>${czk(pr.trKc)}</small>`)(trPotential(d,pr))}</td>
       <td class="n"><b>${bj(pr.up+pr.tr)}</b> BJ<small>${czk(pr.totalKc)}</small></td>
       <td>${pr.liabEnd?`<span class="pill ${pr.liabEnd>new Date()?"warn":""}">ručení do ${monthTxt(pr.liabEnd)}</span>`:`<span class="pill">bez ručení</span>`}</td></tr>`}).join("");
   return`${demoNote()}<div class="chips">${chips}</div>
@@ -527,7 +539,7 @@ function viewDash(){
     </div>
     <div class="qstats">
       <div><b>${bj(a.up)} BJ</b><span>získatelská celkem</span><em>${czk(a.upKc)}</em></div>
-      <div><b>${trCell(a.tr,a.trKc)}</b><span>následná celkem</span><em>${czk(a.trKc)}</em></div>
+      <div><b>${trCell(a.tr,a.trKc)}</b><span>následná celkem</span><em>${czk(a.trKc)}</em>${potTxt}</div>
       <div><b>${trCell(a.trAvg,a.trAvgKc)}</b><span>následná průměrně / rok</span><em>${czk(a.trAvgKc)}</em></div>
       <div><b>${fmt(a.aum/1e6,2)} mil.</b><span>AUM na konci (investice)</span><em>odhad dle výnosu</em></div>
     </div>
@@ -576,11 +588,11 @@ function viewRight(){
   const cur=S().currentPos;
   const pos=[...S().positions].sort((x,y)=>num(x.eur)-num(y.eur));
   const list=pos.map((p,i)=>{const ap=aggregate(ds,p);return`<div class="li ${p.id===cur?"cur":""}"><div class="rank">${i+1}</div><div class="mid"><b>${esc(p.name)}${p.id===cur?" · teď":""}</b><span>${fmt(num(p.eur)+(S().bonus?num(S().bonusEur):0),2)} €/BJ = ${fmt(posKc(p))} Kč</span></div>
-    <div class="r">${czk(ap.y1Kc)}<small>celkem ${czk(ap.totalKc)}</small></div></div>`}).join("");
+    <div class="r">${czk(ap.y1Kc)}<small>celkem ${czk(ap.totalKc)}</small>${ap.trKc>0?`<small>z toho následná ${czk(ap.trKc)}</small>`:""}</div></div>`}).join("");
   const now=new Date();
   const liab=state.deals.map(d=>({d,pr:project(d)})).filter(x=>x.pr.liabEnd&&x.pr.liabEnd>now).sort((x,y)=>x.pr.liabEnd-y.pr.liabEnd).slice(0,8)
     .map(({d,pr})=>`<div class="li"><div class="av" style="background:${colorFor(d.client||"Bez jména")}">${esc(initials(d.client))}</div><div class="mid"><b>${esc(d.client||"Bez jména")}</b><span>${esc(pr.p.name)}</span></div><div class="r">${monthTxt(pr.liabEnd)}<small>${bj(pr.y1)} BJ v riziku</small></div></div>`).join("");
-  return`<section><h2>Kolik to je podle pozice</h2><p class="h">${ui.view==="obchod"?"Pro tento obchod":ui.client==="__all"?"Pro celé portfolio":"Pro klienta "+esc(ui.client)}: ihned (1. rok) a celkem za dobu smluv. Kariérní posun = vyšší cena BJ.</p>${list}</section>
+  return`<section><h2>Kolik to je podle pozice</h2><p class="h">${ui.view==="obchod"?"Pro tento obchod":ui.client==="__all"?"Pro celé portfolio":"Pro klienta "+esc(ui.client)}: ihned (1. rok) a celkem za dobu smluv. Kariérní posun = vyšší cena BJ a u některých produktů nárok na následnou z AUM.</p>${list}</section>
   <section><h2>Ručení / storno</h2><p class="h">Obchody, kde při zrušení smlouvy hrozí vrácení získatelské provize.</p>${liab||`<div class="empty">Nic v ručení</div>`}</section>`;
 }
 
@@ -621,7 +633,7 @@ function updatePreview(){
    <div class="kv"><span>Základ ${p&&p.kind==="ins"?"(pojistné celkem)":"(vloženo celkem)"}</span><b>${fmt(pr.invested)} Kč</b></div>
    ${pr.stateM?`<div class="kv"><span>Státní příspěvek (jde do AUM)</span><b>+${fmt(pr.stateM)} Kč/měs<small>${fmt(pr.stateTotal)} Kč za ${pr.yrs} let</small></b></div>`:""}
    <div class="kv"><span>Získatelská celkem</span><b>${bj(pr.up)} BJ<small>${czk(pr.upKc)}${payout?" · "+esc(payout):""}</small></b></div>
-   <div class="kv"><span>Následná celkem (${pr.yrs} let)</span><b>${p&&!pr.ent&&p.trBase!=="none"?`0 BJ<small>${esc(pos.name)} nemá na následnou nárok</small>`:`${trCell(pr.tr,pr.trKc)}<small>${czk(pr.trKc)}</small>`}</b></div>
+   <div class="kv"><span>Následná celkem (${pr.yrs} let)</span><b>${p&&!pr.ent&&p.trBase!=="none"?(pot=>`0 Kč<small>${esc(pos.name)} nemá na následnou nárok.${pot?` Od pozice ${esc(pot.pos.name)}: ${czk(pot.kc)} za ${pr.yrs} let, v roce ${pot.lastYear} už ${czk(pot.last)} ročně.`:""}</small>`)(trPotential(formDeal(),pr)):`${trCell(pr.tr,pr.trKc)}<small>${czk(pr.trKc)}</small>`}</b></div>
    <div class="kv"><span>Celkem</span><b style="color:var(--lime)">${bj(pr.up+pr.tr)} BJ<small>${czk(pr.totalKc)}</small></b></div>
    ${pr.aum?`<div class="kv"><span>Odhad AUM na konci</span><b>${fmt(pr.aum)} Kč</b></div>`:""}
    ${pr.liabEnd?`<div class="kv"><span>Ručení (storno)</span><b>do ${monthTxt(pr.liabEnd)}</b></div>`:""}
