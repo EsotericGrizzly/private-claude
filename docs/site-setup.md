@@ -46,6 +46,8 @@ To unblock a network early, delete its `fail:<ip>` key in the KV namespace.
 
 The same namespace also stores the private commission sheet of `/provize-dashboard/` under the key `provize-dashboard:listina`. `functions/api/provize-listina.js` serves it only to signed-in visitors, and only a Google account on `ALLOWED_EMAILS` can change it (from the dashboard). Without `LOGIN_KV` the dashboard keeps its sheet only in the browser.
 
+The ratings of `/plnost-zivota/` are there too, one record per Google account (key `plnost-zivota:<email>`). `functions/api/plnost-zivota.js` serves each record only to its own account; someone with the shared password rates only in their browser.
+
 Then go to **Deployments**, find the deployment marked **Production** (branch `main`) and choose **⋯ → Retry deployment** so the settings take effect. The list also shows previews of other branches; retrying one of those does not update the live site.
 
 ## Notes
